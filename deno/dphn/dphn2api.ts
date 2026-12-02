@@ -3838,5 +3838,16 @@ console.log(`📋 Template: ${DEFAULT_TEMPLATE}`);
 console.log(`🌊 Stream: ${DEFAULT_STREAM ? "enabled" : "disabled"}`);
 console.log(`📊 Dashboard: ${DASHBOARD_ENABLED ? "enabled" : "disabled"}`);
 
-Deno.serve({ port: PORT }, handler);
+Deno.serve({ port: PORT }, async (req: Request) => {
+  const response = await handler(req);
+  const headers = new Headers(response.headers);
+  headers.set("Access-Control-Allow-Origin", "*");
+  headers.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  headers.set("Access-Control-Allow-Headers", "Content-Type, Authorization");
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+});
 console.log(`🚀 Server running on http://localhost:${PORT}`);
