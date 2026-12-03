@@ -1340,7 +1340,6 @@ function getDashboardPage(lang: Language, t: I18nText, currentUrl: string): stri
 const UPSTREAM_URL = process.env.DPHN_UPSTREAM_URL || "https://chat.dphn.ai/api/chat";
 const DEFAULT_KEY = process.env.DPHN_DEFAULT_KEY || "sk-dphn-key";
 const MODEL_NAME = process.env.DPHN_MODEL_NAME || "Dolphin 24B";
-const PORT = parseInt(process.env.DPHN_PORT || "9091");
 const DEBUG_MODE = process.env.DPHN_DEBUG_MODE === "true";
 const DEFAULT_STREAM = process.env.DPHN_DEFAULT_STREAM !== "false";
 const DASHBOARD_ENABLED = process.env.DPHN_DASHBOARD_ENABLED !== "false";
