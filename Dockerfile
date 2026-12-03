@@ -1,24 +1,13 @@
-# Build stage
-FROM golang:1.23-alpine AS builder
+FROM node:22-alpine
+
 WORKDIR /app
-COPY go.mod go.sum ./
-RUN go mod download
+
+COPY package.json ./
+RUN npm install --omit=dev
+
 COPY . .
-RUN CGO_ENABLED=0 go build -o main .
 
-# Final stage
-FROM alpine:latest
-RUN apk --no-cache add ca-certificates
-WORKDIR /app
-COPY --from=builder /app/main .
+ENV NODE_ENV=production
+EXPOSE 8080
 
-# Labels
-LABEL maintainer="ZtoApi Contributors"
-LABEL description="ZAI to GLM-4.6 API"
-LABEL version="1.0.0"
-
-# Expose port
-EXPOSE 9090
-
-# Run the application
-CMD ["./main"]
+CMD ["npm", "start"]
