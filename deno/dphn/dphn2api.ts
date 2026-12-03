@@ -1,4 +1,7 @@
-// Deno OpenAI-Compatible API Proxy for Dolphin AI
+// Node.js OpenAI-Compatible API Proxy for Dolphin AI
+
+import { createServer } from "node:http";
+import { once } from "node:events";
 
 export {};
 
@@ -1334,14 +1337,14 @@ function getDashboardPage(lang: Language, t: I18nText, currentUrl: string): stri
 // Config variables from environment
 // ============================================================================
 
-const UPSTREAM_URL = Deno.env.get("DPHN_UPSTREAM_URL") || "https://chat.dphn.ai/api/chat";
-const DEFAULT_KEY = Deno.env.get("DPHN_DEFAULT_KEY") || "sk-dphn-key";
-const MODEL_NAME = Deno.env.get("DPHN_MODEL_NAME") || "Dolphin 24B";
-const PORT = parseInt(Deno.env.get("DPHN_PORT") || "9091");
-const DEBUG_MODE = Deno.env.get("DPHN_DEBUG_MODE") === "true";
-const DEFAULT_STREAM = Deno.env.get("DPHN_DEFAULT_STREAM") !== "false";
-const DASHBOARD_ENABLED = Deno.env.get("DPHN_DASHBOARD_ENABLED") !== "false";
-const DEFAULT_TEMPLATE = Deno.env.get("DPHN_DEFAULT_TEMPLATE") || "logical";
+const UPSTREAM_URL = process.env.DPHN_UPSTREAM_URL || "https://chat.dphn.ai/api/chat";
+const DEFAULT_KEY = process.env.DPHN_DEFAULT_KEY || "sk-dphn-key";
+const MODEL_NAME = process.env.DPHN_MODEL_NAME || "Dolphin 24B";
+const PORT = parseInt(process.env.DPHN_PORT || "9091");
+const DEBUG_MODE = process.env.DPHN_DEBUG_MODE === "true";
+const DEFAULT_STREAM = process.env.DPHN_DEFAULT_STREAM !== "false";
+const DASHBOARD_ENABLED = process.env.DPHN_DASHBOARD_ENABLED !== "false";
+const DEFAULT_TEMPLATE = process.env.DPHN_DEFAULT_TEMPLATE || "logical";
 
 const ORIGIN_BASE = "https://chat.dphn.ai";
 const MODELS_API = "https://chat.dphn.ai/api/models";
@@ -3829,25 +3832,66 @@ async function handler(req: Request): Promise<Response> {
   return new Response("Not Found", { status: 404 });
 }
 
-// Start server
+// Start Node.js HTTP server (Railway-compatible)
 console.log(`🐬 Dolphin API Proxy starting...`);
 console.log(`📍 Upstream: ${UPSTREAM_URL}`);
-console.log(`🔑 API Key: ${DEFAULT_KEY}`);
+console.log(`🔑 API Key: configured`);
 console.log(`🎯 Model: ${MODEL_NAME}`);
 console.log(`📋 Template: ${DEFAULT_TEMPLATE}`);
 console.log(`🌊 Stream: ${DEFAULT_STREAM ? "enabled" : "disabled"}`);
 console.log(`📊 Dashboard: ${DASHBOARD_ENABLED ? "enabled" : "disabled"}`);
 
-Deno.serve({ port: PORT }, async (req: Request) => {
-  const response = await handler(req);
-  const headers = new Headers(response.headers);
-  headers.set("Access-Control-Allow-Origin", "*");
-  headers.set("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-  headers.set("Access-Control-Allow-Headers", "Content-Type, Authorization");
-  return new Response(response.body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers,
-  });
+const server = createServer(async (incoming, outgoing) => {
+  try {
+    const forwardedProto = incoming.headers["x-forwarded-proto"];
+    const protocol = (Array.isArray(forwardedProto) ? forwardedProto[0] : forwardedProto)?.split(",")[0] || "https";
+    const host = incoming.headers.host || "localhost";
+    const requestUrl = `${protocol}://${host}${incoming.url || "/"}`;
+    const method = incoming.method || "GET";
+    const headers = new Headers();
+    for (const [key, value] of Object.entries(incoming.headers)) {
+      if (typeof value === "string") headers.set(key, value);
+      else if (Array.isArray(value)) headers.set(key, value.join(", "));
+    }
+
+    let requestBody: Buffer | undefined;
+    if (method !== "GET" && method !== "HEAD") {
+      const chunks: Buffer[] = [];
+      for await (const chunk of incoming) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      if (chunks.length) requestBody = Buffer.concat(chunks);
+    }
+
+    const requestInit: RequestInit & { duplex?: "half" } = { method, headers };
+    if (requestBody) {
+      requestInit.body = requestBody as unknown as BodyInit;
+      requestInit.duplex = "half";
+    }
+
+    const request = new Request(requestUrl, requestInit);
+    const response = await handler(request);
+
+    for (const [key, value] of response.headers) outgoing.setHeader(key, value);
+    outgoing.writeHead(response.status, response.statusText);
+
+    if (response.body) {
+      const reader = response.body.getReader();
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!outgoing.write(Buffer.from(value))) await once(outgoing, "drain");
+      }
+    }
+    outgoing.end();
+  } catch (error) {
+    console.error("Request failed:", error);
+    if (!outgoing.headersSent) {
+      outgoing.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
+    }
+    outgoing.end(JSON.stringify({ error: "Internal Server Error" }));
+  }
 });
-console.log(`🚀 Server running on http://localhost:${PORT}`);
+
+const PORT = Number(process.env.PORT || process.env.DPHN_PORT || 9091);
+server.listen(PORT, "0.0.0.0", () => {
+  console.log(`🚀 Server listening on 0.0.0.0:${PORT}`);
+});
