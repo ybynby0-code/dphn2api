@@ -1,0 +1,12 @@
+{
+  "name": "dphn2api-railway",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "start": "tsx deno/dphn/dphn2api.ts"
+  },
+  "dependencies": {
+    "tsx": "^4.20.6"
+  }
+}
